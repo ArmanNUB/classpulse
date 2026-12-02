@@ -2,7 +2,6 @@ import { subscribeToLecture } from './realtime.js';
 import { startVoiceDictation, isSpeechSupported } from './speech.js';
 
 const token = localStorage.getItem('cp_teacher_token');
-if (!token) window.location.href = '/login.html';
 
 const params = new URLSearchParams(window.location.search);
 const roomCode = params.get('code');
@@ -14,7 +13,7 @@ let activePoll = null;
 let activeRecorder = null;
 
 function authHeaders(extra = {}) {
-  return { Authorization: `Bearer ${token}`, ...extra };
+  return token ? { Authorization: `Bearer ${token}`, ...extra } : { ...extra };
 }
 
 function syncUI() {
@@ -304,6 +303,19 @@ function setupControls() {
 }
 
 async function init() {
+  if (!token) {
+    try {
+      const cfg = await (await fetch('/api/auth/config')).json();
+      if (!cfg.authDisabled) {
+        window.location.href = '/login.html';
+        return;
+      }
+    } catch (e) {
+      window.location.href = '/login.html';
+      return;
+    }
+  }
+
   const res = await fetch(`/api/lectures/join/${encodeURIComponent(roomCode)}`);
   if (!res.ok) {
     window.location.href = '/dashboard.html';

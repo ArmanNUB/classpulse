@@ -7,6 +7,7 @@ const router = express.Router();
 router.get('/config', (req, res) => {
   res.json({
     configured: isConfigured(),
+    authDisabled: process.env.DISABLE_TEACHER_AUTH === 'true',
     supabaseUrl: process.env.SUPABASE_URL || '',
     supabaseAnonKey: process.env.SUPABASE_ANON_KEY || '',
   });

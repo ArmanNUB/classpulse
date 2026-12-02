@@ -5,6 +5,22 @@ const { getSupabaseAdmin, getSupabasePublic } = require('../config/supabase');
  */
 async function requireTeacher(req, res, next) {
   try {
+    if (process.env.DISABLE_TEACHER_AUTH === 'true') {
+      const admin = getSupabaseAdmin();
+      const { data: firstTeacher } = await admin
+        .from('teachers')
+        .select('id, email, name')
+        .order('created_at', { ascending: true })
+        .limit(1)
+        .maybeSingle();
+
+      if (!firstTeacher) {
+        return res.status(500).json({ error: 'No instructor profile found in teachers table.' });
+      }
+      req.teacher = firstTeacher;
+      return next();
+    }
+
     const authHeader = req.headers.authorization || '';
     const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : null;
 

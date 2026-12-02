@@ -43,9 +43,19 @@
   </div>
 
   <script>
-    if (localStorage.getItem('cp_teacher_token')) {
-      window.location.href = '/dashboard.html';
-    }
+    (async () => {
+      try {
+        const cfg = await (await fetch('/api/auth/config')).json();
+        if (cfg.authDisabled || localStorage.getItem('cp_teacher_token')) {
+          window.location.href = '/dashboard.html';
+          return;
+        }
+      } catch (e) {
+        if (localStorage.getItem('cp_teacher_token')) {
+          window.location.href = '/dashboard.html';
+        }
+      }
+    })();
 
     let mode = 'login';
     const tabLogin = document.getElementById('tabLogin');

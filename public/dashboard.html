@@ -62,8 +62,21 @@
   </main>
 
   <script>
-    const token = localStorage.getItem('cp_teacher_token');
-    if (!token) window.location.href = '/login.html';
+    let token = localStorage.getItem('cp_teacher_token');
+
+    async function ensureAccess() {
+      if (token) return true;
+      try {
+        const cfg = await (await fetch('/api/auth/config')).json();
+        if (cfg.authDisabled) {
+          document.getElementById('teacherEmail').textContent = 'Demo Instructor Mode';
+          document.getElementById('logoutBtn').classList.add('hidden');
+          return true;
+        }
+      } catch (e) {}
+      window.location.href = '/login.html';
+      return false;
+    }
 
     document.getElementById('teacherEmail').textContent = localStorage.getItem('cp_teacher_email') || '';
     document.getElementById('logoutBtn').addEventListener('click', () => {
@@ -75,9 +88,8 @@
     async function loadLectures() {
       const container = document.getElementById('lecturesList');
       try {
-        const res = await fetch('/api/lectures', {
-          headers: { Authorization: `Bearer ${token}` },
-        });
+        const headers = token ? { Authorization: `Bearer ${token}` } : {};
+        const res = await fetch('/api/lectures', { headers });
         if (res.status === 401) {
           localStorage.removeItem('cp_teacher_token');
           window.location.href = '/login.html';
@@ -139,9 +151,10 @@
       btn.textContent = 'Analyzing PDF & Generating Topics...';
 
       try {
+        const headers = token ? { Authorization: `Bearer ${token}` } : {};
         const res = await fetch('/api/lectures', {
           method: 'POST',
-          headers: { Authorization: `Bearer ${token}` },
+          headers,
           body: formData,
         });
         const data = await res.json();
@@ -160,7 +173,9 @@
       }
     });
 
-    loadLectures();
+    ensureAccess().then((ok) => {
+      if (ok) loadLectures();
+    });
   </script>
 </body>
 </html>
