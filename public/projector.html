@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Projector View — ClassPulse</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.4/build/qrcode.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col">
+  <!-- Top Bar -->
+  <header class="border-b border-slate-800 bg-slate-900/90 px-6 py-3 flex items-center justify-between">
+    <div class="flex items-center gap-4">
+      <span class="px-2.5 py-1 rounded-lg bg-indigo-600 font-bold text-sm">ClassPulse</span>
+      <div>
+        <h1 id="lectureTitle" class="font-bold text-lg leading-tight">Loading Lecture...</h1>
+        <p id="topicLabel" class="text-xs text-indigo-300">Topic: —</p>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-4">
+      <div class="px-3.5 py-1.5 rounded-xl bg-slate-800 border border-slate-700 text-sm">
+        Join Code: <strong id="roomCodeBadge" class="font-mono text-amber-400 text-base tracking-widest">------</strong>
+      </div>
+      <div class="px-3.5 py-1.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-sm">
+        👥 <span id="studentCount">0</span> Online
+      </div>
+      <div id="confusionBadge" class="px-3.5 py-1.5 rounded-xl bg-slate-800 border border-slate-700 text-sm">
+        😕 Confused: <strong id="confusionCount">0</strong>
+      </div>
+      <button id="toggleQrBtn" class="px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-sm font-semibold transition">
+        Show QR
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Stage -->
+  <main class="flex-1 grid lg:grid-cols-12 gap-4 p-4">
+    <!-- Left 8 cols: Slide Viewer or Welcome -->
+    <section class="lg:col-span-8 bg-slate-900 border border-slate-800 rounded-2xl p-4 flex flex-col items-center justify-center relative overflow-hidden">
+      <div id="slideEmpty" class="text-center max-w-md space-y-3">
+        <div class="text-5xl">🎓</div>
+        <h2 class="text-2xl font-bold">Live Lecture Stage</h2>
+        <p class="text-slate-400 text-sm">Scan the QR code to join silently. Live polls, questions, and slides sync here automatically.</p>
+      </div>
+      <canvas id="pdfCanvas" class="hidden max-w-full max-h-[76vh] rounded-xl shadow-2xl bg-white"></canvas>
+      <div id="slideFooter" class="hidden mt-2 text-xs text-slate-400">
+        Slide <span id="slideNum">1</span> of <span id="totalSlides">1</span>
+      </div>
+    </section>
+
+    <!-- Right 4 cols: Live Poll / Spotlight Q&A / Top Questions -->
+    <aside class="lg:col-span-4 flex flex-col gap-4">
+      <!-- Active Poll Card -->
+      <div id="pollCard" class="hidden bg-indigo-950/50 border border-indigo-500/40 rounded-2xl p-5">
+        <div class="flex items-center justify-between text-xs text-indigo-300 font-semibold uppercase tracking-wider mb-2">
+          <span id="pollTypeLabel">Live Check-In</span>
+          <span id="pollVotesTotal">0 votes</span>
+        </div>
+        <h3 id="pollQuestion" class="font-bold text-lg mb-3"></h3>
+        <div id="pollBars" class="space-y-2.5"></div>
+      </div>
+
+      <!-- Top Upvoted Questions -->
+      <div class="flex-1 bg-slate-900 border border-slate-800 rounded-2xl p-5 flex flex-col">
+        <h3 class="font-bold text-base mb-3 flex items-center justify-between">
+          <span>🔥 Top Class Questions</span>
+          <span class="text-xs text-slate-400 font-normal">Sorted by upvotes</span>
+        </h3>
+        <div id="topQuestions" class="space-y-3 overflow-y-auto max-h-[55vh]">
+          <p class="text-sm text-slate-500">No questions asked yet.</p>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <!-- Big QR Code Modal -->
+  <div id="qrModal" class="hidden fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-sm flex items-center justify-center p-6">
+    <div class="bg-white text-slate-900 rounded-3xl p-8 max-w-md w-full text-center shadow-2xl relative">
+      <button id="closeQrBtn" class="absolute top-4 right-4 w-9 h-9 rounded-full bg-slate-100 hover:bg-slate-200 font-bold">✕</button>
+      <h2 class="text-2xl font-extrabold">Scan to Join ClassPulse</h2>
+      <p class="text-slate-500 text-sm mt-1">No signup • No password • 100% Anonymous Q&amp;A</p>
+      <div class="my-6 flex justify-center">
+        <canvas id="qrCanvas" class="rounded-xl border border-slate-200 p-2"></canvas>
+      </div>
+      <div class="bg-slate-100 rounded-2xl py-3 px-4">
+        <div class="text-xs text-slate-500 uppercase font-semibold">Or enter room code</div>
+        <div id="qrRoomCode" class="text-4xl font-mono font-extrabold tracking-[0.25em] text-indigo-600 mt-1">------</div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="/js/projectorApp.js"></script>
+</body>
+</html>

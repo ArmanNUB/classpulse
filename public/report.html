@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Instant Study Report — ClassPulse</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen py-8 px-4">
+  <div class="max-w-4xl mx-auto space-y-6">
+    <!-- Action Bar (Hidden when printing to PDF) -->
+    <div class="no-print flex flex-wrap items-center justify-between gap-3 bg-slate-900 border border-slate-800 rounded-2xl p-4">
+      <a href="/" class="text-sm text-indigo-400 hover:text-indigo-300 font-medium">← Back to ClassPulse</a>
+      <div class="flex flex-wrap gap-2">
+        <button id="downloadCsvBtn" class="hidden px-4 py-2 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-emerald-300 text-xs font-semibold">
+          ⬇ Download Attendance CSV
+        </button>
+        <button onclick="window.print()" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold">
+          🖨 Save / Print Study Report (PDF)
+        </button>
+      </div>
+    </div>
+
+    <!-- Report Header -->
+    <header class="p-6 rounded-2xl bg-slate-900 border border-slate-800 print-break-avoid">
+      <div class="text-xs font-semibold uppercase tracking-wider text-indigo-400">ClassPulse Instant Study Report</div>
+      <h1 id="lectureTitle" class="text-2xl sm:text-3xl font-extrabold mt-1">Loading Report...</h1>
+      <p id="lectureMeta" class="text-sm text-slate-400 mt-1"></p>
+    </header>
+
+    <!-- Muddiest Topics Summary -->
+    <section class="p-6 rounded-2xl bg-slate-900 border border-slate-800 space-y-3 print-break-avoid">
+      <h2 class="text-lg font-bold">🔥 Hardest Topics to Revise</h2>
+      <div id="muddiestTopics" class="grid sm:grid-cols-3 gap-3"></div>
+    </section>
+
+    <!-- Muddiest Slide Heatmap -->
+    <section class="p-6 rounded-2xl bg-slate-900 border border-slate-800 space-y-3 print-break-avoid">
+      <div class="flex items-center justify-between">
+        <h2 class="text-lg font-bold">📊 Muddiest Slide Heatmap</h2>
+        <span class="text-xs text-slate-400">Unique students confused per slide</span>
+      </div>
+      <div class="h-56">
+        <canvas id="heatmapChart"></canvas>
+      </div>
+    </section>
+
+    <!-- Top Questions & Teacher Answers -->
+    <section class="p-6 rounded-2xl bg-slate-900 border border-slate-800 space-y-4">
+      <h2 class="text-lg font-bold">💬 Most-Asked Questions &amp; Verified Answers</h2>
+      <div id="qaSummary" class="space-y-3"></div>
+    </section>
+
+    <!-- AI Micro-Quiz Review -->
+    <section class="p-6 rounded-2xl bg-slate-900 border border-slate-800 space-y-4 print-break-avoid">
+      <h2 class="text-lg font-bold">⚡ Exam Prep Micro-Quizzes</h2>
+      <div id="quizSummary" class="space-y-3"></div>
+    </section>
+  </div>
+
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    const lectureId = params.get('id');
+    const isTeacher = params.get('teacher') === '1';
+
+    if (!lectureId) window.location.href = '/';
+
+    if (isTeacher && localStorage.getItem('cp_teacher_token')) {
+      const csvBtn = document.getElementById('downloadCsvBtn');
+      csvBtn.classList.remove('hidden');
+      csvBtn.addEventListener('click', async () => {
+        const res = await fetch(`/api/reports/${lectureId}/attendance.csv`, {
+          headers: { Authorization: `Bearer ${localStorage.getItem('cp_teacher_token')}` },
+        });
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `attendance-${lectureId}.csv`;
+        a.click();
+      });
+    }
+
+    async function loadReport() {
+      const res = await fetch(`/api/reports/${lectureId}`);
+      if (!res.ok) {
+        document.getElementById('lectureTitle').textContent = 'Report not found';
+        return;
+      }
+      const data = await res.json();
+      const { lecture, muddiestTopics, slideHeatmap, questions, topics } = data;
+
+      document.getElementById('lectureTitle').textContent = lecture.title;
+      document.getElementById('lectureMeta').textContent =
+        `Room Code: ${lecture.room_code} • ${lecture.total_slides} Slides • ${new Date(lecture.created_at).toLocaleDateString()}`;
+
+      // Muddiest Topics
+      document.getElementById('muddiestTopics').innerHTML = (muddiestTopics || []).length
+        ? muddiestTopics.map((t, i) => `
+          <div class="p-4 rounded-xl bg-slate-950 border border-slate-800">
+            <div class="text-xs text-amber-400 font-semibold">#${i + 1} Hardest • ${t.confusionCount} signals</div>
+            <div class="font-semibold text-sm mt-1">${t.title}</div>
+            <div class="text-xs text-slate-400 mt-0.5">Slides ${t.start_slide}–${t.end_slide}</div>
+          </div>
+        `).join('')
+        : '<p class="text-sm text-slate-400">No confusion spikes recorded.</p>';
+
+      // Heatmap Chart
+      const ctx = document.getElementById('heatmapChart').getContext('2d');
+      new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels: slideHeatmap.map((s) => `Slide ${s.slide}`),
+          datasets: [{
+            label: 'Confused Students',
+            data: slideHeatmap.map((s) => s.confusionCount),
+            backgroundColor: slideHeatmap.map((s) =>
+              s.confusionCount >= 5 ? 'rgba(244, 63, 94, 0.8)' : 'rgba(99, 102, 241, 0.75)'
+            ),
+            borderRadius: 6,
+          }],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          scales: {
+            y: { beginAtZero: true, ticks: { precision: 0, color: '#94a3b8' }, grid: { color: '#1e293b' } },
+            x: { ticks: { color: '#94a3b8' }, grid: { display: false } },
+          },
+          plugins: { legend: { display: false } },
+        },
+      });
+
+      // Q&A Summary
+      document.getElementById('qaSummary').innerHTML = (questions || []).length
+        ? questions.map((q) => {
+          const ansList = (q.answers || []).map((a) => `
+            <div class="mt-2 p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-sm text-emerald-200">
+              <strong>${a.author_type.startsWith('teacher') ? 'Teacher Answer' : 'Verified Peer Answer'}:</strong> ${a.content}
+            </div>
+          `).join('');
+          const discussedNote = !ansList && q.status === 'discussed'
+            ? '<div class="mt-2 text-xs text-sky-300">💬 Discussed live in class</div>'
+            : '';
+          return `
+            <div class="p-4 rounded-xl bg-slate-950 border border-slate-800 print-break-avoid">
+              <div class="flex items-start justify-between gap-3">
+                <div class="font-semibold text-sm">${q.content}</div>
+                <span class="shrink-0 text-xs px-2 py-0.5 rounded bg-indigo-500/20 text-indigo-300 font-bold">▲ ${q.upvote_count}</span>
+              </div>
+              ${ansList}
+              ${discussedNote}
+            </div>
+          `;
+        }).join('')
+        : '<p class="text-sm text-slate-400">No questions were asked in this lecture.</p>';
+
+      // AI Micro-Quizzes
+      const quizTopics = (topics || []).filter((t) => t.micro_quiz);
+      document.getElementById('quizSummary').innerHTML = quizTopics.length
+        ? quizTopics.map((t) => {
+          const qz = t.micro_quiz;
+          const correctText = qz.options?.[qz.correct_index] || '';
+          return `
+            <div class="p-4 rounded-xl bg-slate-950 border border-slate-800 print-break-avoid">
+              <div class="text-xs text-indigo-400 font-semibold">${t.title}</div>
+              <div class="font-medium text-sm mt-1">${qz.question}</div>
+              <div class="text-xs text-emerald-400 mt-1.5">✓ Answer: ${correctText}</div>
+            </div>
+          `;
+        }).join('')
+        : '<p class="text-sm text-slate-400">No micro-quizzes generated.</p>';
+    }
+
+    loadReport();
+  </script>
+</body>
+</html>

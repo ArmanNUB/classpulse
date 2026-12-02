@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ClassPulse — Silent Classroom Feedback & Live Q&A</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col">
+  <header class="border-b border-slate-800/80 bg-slate-950/80 backdrop-blur">
+    <div class="max-w-6xl mx-auto px-4 py-4 flex items-center justify-between">
+      <a href="/" class="flex items-center gap-2.5">
+        <span class="w-9 h-9 rounded-xl bg-indigo-600 flex items-center justify-center font-bold text-white shadow-lg shadow-indigo-600/30">CP</span>
+        <span class="text-xl font-bold tracking-tight">ClassPulse</span>
+      </a>
+      <div class="flex items-center gap-3">
+        <a href="/login.html" class="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-sm font-medium transition">Teacher Login</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="flex-1 max-w-6xl mx-auto w-full px-4 py-12 grid lg:grid-cols-2 gap-10 items-center">
+    <div>
+      <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-500/10 border border-indigo-500/30 text-indigo-300 text-xs font-medium mb-4">
+        Built for 50–60 Student Classrooms • Zero Student Signup
+      </span>
+      <h1 class="text-4xl sm:text-5xl font-extrabold tracking-tight leading-tight">
+        Give every shy student a <span class="text-indigo-400">voice</span> in 3 seconds.
+      </h1>
+      <p class="mt-4 text-slate-400 text-lg leading-relaxed">
+        No more silent rooms when the teacher asks <em>"Is everyone clear?"</em>. Scan the classroom QR code to tap <strong>I'm Confused</strong>, upvote anonymous doubts, vote in 10-second check-ins, and download an instant exam revision sheet.
+      </p>
+
+      <div class="mt-8 grid sm:grid-cols-3 gap-4 text-sm">
+        <div class="p-4 rounded-xl bg-slate-900 border border-slate-800">
+          <div class="text-amber-400 font-semibold">1. Confusion Meter</div>
+          <p class="text-slate-400 mt-1">Time-decaying live signal pinpointing exact hard slides.</p>
+        </div>
+        <div class="p-4 rounded-xl bg-slate-900 border border-slate-800">
+          <div class="text-emerald-400 font-semibold">2. Smart Q&amp;A</div>
+          <p class="text-slate-400 mt-1">Anonymous doubts, photo attach &amp; duplicate detection.</p>
+        </div>
+        <div class="p-4 rounded-xl bg-slate-900 border border-slate-800">
+          <div class="text-sky-400 font-semibold">3. Instant Report</div>
+          <p class="text-slate-400 mt-1">Voice-transcribed answers + PDF revision sheet.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="bg-slate-900 border border-slate-800 rounded-2xl p-6 sm:p-8 shadow-2xl">
+      <h2 class="text-2xl font-bold">Join a Live Lecture</h2>
+      <p class="text-slate-400 text-sm mt-1">Enter the 6-digit code shown on your classroom projector.</p>
+
+      <form id="joinForm" class="mt-6 space-y-4">
+        <div>
+          <label for="roomCode" class="block text-sm font-medium text-slate-300 mb-1.5">6-Digit Room Code</label>
+          <input
+            id="roomCode"
+            type="text"
+            inputmode="numeric"
+            maxlength="6"
+            placeholder="e.g. 482910"
+            required
+            class="w-full px-4 py-3.5 rounded-xl bg-slate-950 border border-slate-700 text-center text-2xl tracking-[0.35em] font-mono focus:outline-none focus:border-indigo-500"
+          />
+        </div>
+        <button
+          type="submit"
+          class="w-full py-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 font-semibold text-white transition shadow-lg shadow-indigo-600/25"
+        >
+          Join Classroom Now →
+        </button>
+      </form>
+
+      <div class="mt-6 pt-6 border-t border-slate-800 flex items-center justify-between text-sm">
+        <span class="text-slate-400">Are you the instructor?</span>
+        <a href="/login.html" class="text-indigo-400 hover:text-indigo-300 font-medium">Open Teacher Portal →</a>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    document.getElementById('joinForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const code = document.getElementById('roomCode').value.trim();
+      if (code.length < 4) return;
+      window.location.href = `/student.html?code=${encodeURIComponent(code)}`;
+    });
+  </script>
+</body>
+</html>

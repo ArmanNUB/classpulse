@@ -1,0 +1,33 @@
+/* ClassPulse Custom Styles & Print Study Report Rules */
+@keyframes pulse-ring {
+  0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.55); }
+  70% { transform: scale(1); box-shadow: 0 0 0 12px rgba(239, 68, 68, 0); }
+  100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
+}
+
+.pulse-confused {
+  animation: pulse-ring 1.8s infinite;
+}
+
+@keyframes mic-wave {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.12); }
+}
+
+.mic-recording {
+  animation: mic-wave 0.9s ease-in-out infinite;
+}
+
+/* Clean Print / PDF Study Report */
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: #ffffff !important;
+    color: #111827 !important;
+  }
+  .print-break-avoid {
+    break-inside: avoid;
+  }
+}

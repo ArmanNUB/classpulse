@@ -1,0 +1,179 @@
+import { subscribeToLecture } from './realtime.js';
+
+const params = new URLSearchParams(window.location.search);
+const roomCode = params.get('code');
+if (!roomCode) {
+  alert('Missing room code.');
+  window.location.href = '/';
+}
+
+let lecture = null;
+let topics = [];
+let pdfDoc = null;
+
+if (window.pdfjsLib) {
+  window.pdfjsLib.GlobalWorkerOptions.workerSrc =
+    'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
+}
+
+async function renderSlide(slideNum) {
+  if (!pdfDoc) return;
+  const clamped = Math.max(1, Math.min(slideNum, pdfDoc.numPages));
+  const page = await pdfDoc.getPage(clamped);
+  const canvas = document.getElementById('pdfCanvas');
+  const ctx = canvas.getContext('2d');
+  const viewport = page.getViewport({ scale: 1.5 });
+  canvas.height = viewport.height;
+  canvas.width = viewport.width;
+  await page.render({ canvasContext: ctx, viewport }).promise;
+
+  document.getElementById('slideNum').textContent = clamped;
+  document.getElementById('totalSlides').textContent = pdfDoc.numPages;
+}
+
+function updateHeaderState() {
+  if (!lecture) return;
+  document.getElementById('lectureTitle').textContent = lecture.title;
+  document.getElementById('roomCodeBadge').textContent = lecture.room_code;
+  document.getElementById('qrRoomCode').textContent = lecture.room_code;
+
+  const currentTopic = topics.find((t) => t.id === lecture.current_topic_id);
+  document.getElementById('topicLabel').textContent = currentTopic
+    ? `Topic ${currentTopic.order_index}: ${currentTopic.title}`
+    : `Slide ${lecture.current_slide || 1}`;
+}
+
+async function refreshConfusion() {
+  const res = await fetch(`/api/feedback/${lecture.id}/confusion-count`);
+  const data = await res.json();
+  const count = data.activeCount || 0;
+  document.getElementById('confusionCount').textContent = count;
+  const badge = document.getElementById('confusionBadge');
+  if (count >= 5) {
+    badge.className = 'px-3.5 py-1.5 rounded-xl bg-rose-500/20 border border-rose-500 text-rose-300 text-sm pulse-confused';
+  } else if (count >= 1) {
+    badge.className = 'px-3.5 py-1.5 rounded-xl bg-amber-500/20 border border-amber-500 text-amber-300 text-sm';
+  } else {
+    badge.className = 'px-3.5 py-1.5 rounded-xl bg-slate-800 border border-slate-700 text-sm';
+  }
+}
+
+async function refreshQuestions() {
+  const res = await fetch(`/api/questions/${lecture.id}`);
+  const data = await res.json();
+  const list = (data.questions || []).slice(0, 5);
+  const container = document.getElementById('topQuestions');
+
+  if (list.length === 0) {
+    container.innerHTML = '<p class="text-sm text-slate-500">No questions asked yet.</p>';
+    return;
+  }
+
+  container.innerHTML = list.map((q) => {
+    const isSpotlight = lecture.spotlight_question_id === q.id;
+    const borderClass = isSpotlight ? 'border-amber-400 bg-amber-500/10' : 'border-slate-800 bg-slate-950';
+    const verifiedAns = (q.answers || []).find((a) => a.is_verified);
+    return `
+      <div class="p-3.5 rounded-xl border ${borderClass}">
+        <div class="flex items-start justify-between gap-3">
+          <p class="text-sm font-medium text-slate-100">${q.content}</p>
+          <span class="shrink-0 px-2 py-0.5 rounded-lg bg-indigo-500/20 text-indigo-300 text-xs font-bold">▲ ${q.upvote_count}</span>
+        </div>
+        ${verifiedAns ? `<p class="mt-2 text-xs text-emerald-300 bg-emerald-500/10 p-2 rounded-lg">✅ ${verifiedAns.content}</p>` : ''}
+      </div>
+    `;
+  }).join('');
+}
+
+async function refreshPoll() {
+  const res = await fetch(`/api/polls/${lecture.id}/active`);
+  const data = await res.json();
+  const card = document.getElementById('pollCard');
+  if (!data.poll) {
+    card.classList.add('hidden');
+    return;
+  }
+
+  const poll = data.poll;
+  card.classList.remove('hidden');
+  document.getElementById('pollTypeLabel').textContent =
+    poll.poll_type === 'ai_quiz' ? '⚡ AI Micro-Quiz' : '⏱ Quick Check-In';
+  document.getElementById('pollVotesTotal').textContent = `${poll.totalVotes} votes`;
+  document.getElementById('pollQuestion').textContent = poll.question;
+
+  const total = Math.max(poll.totalVotes, 1);
+  document.getElementById('pollBars').innerHTML = (poll.options || []).map((opt, idx) => {
+    const count = poll.counts[idx] || 0;
+    const pct = Math.round((count / total) * 100);
+    return `
+      <div>
+        <div class="flex justify-between text-xs mb-1">
+          <span>${opt}</span>
+          <span class="font-mono">${count} (${pct}%)</span>
+        </div>
+        <div class="w-full h-2.5 rounded-full bg-slate-800 overflow-hidden">
+          <div class="h-full bg-indigo-500 transition-all duration-300" style="width: ${pct}%"></div>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+function setupQrModal() {
+  const modal = document.getElementById('qrModal');
+  const joinUrl = `${window.location.origin}/student.html?code=${lecture.room_code}`;
+  window.QRCode.toCanvas(document.getElementById('qrCanvas'), joinUrl, { width: 240, margin: 1 });
+
+  document.getElementById('toggleQrBtn').addEventListener('click', () => modal.classList.remove('hidden'));
+  document.getElementById('closeQrBtn').addEventListener('click', () => modal.classList.add('hidden'));
+}
+
+async function init() {
+  const res = await fetch(`/api/lectures/join/${encodeURIComponent(roomCode)}`);
+  if (!res.ok) {
+    alert('Lecture not found.');
+    window.location.href = '/';
+    return;
+  }
+  const data = await res.json();
+  lecture = data.lecture;
+  topics = data.topics || [];
+
+  updateHeaderState();
+  setupQrModal();
+
+  if (lecture.pdf_url && window.pdfjsLib) {
+    try {
+      pdfDoc = await window.pdfjsLib.getDocument(lecture.pdf_url).promise;
+      document.getElementById('slideEmpty').classList.add('hidden');
+      document.getElementById('pdfCanvas').classList.remove('hidden');
+      document.getElementById('slideFooter').classList.remove('hidden');
+      await renderSlide(lecture.current_slide || 1);
+    } catch (err) {
+      console.warn('PDF load failed:', err);
+    }
+  }
+
+  await Promise.all([refreshConfusion(), refreshQuestions(), refreshPoll()]);
+
+  await subscribeToLecture(lecture.id, 'projector', {
+    onLectureUpdate: (updated) => {
+      const slideChanged = updated.current_slide !== lecture.current_slide;
+      lecture = { ...lecture, ...updated };
+      updateHeaderState();
+      if (slideChanged) renderSlide(lecture.current_slide);
+      refreshConfusion();
+      refreshQuestions();
+    },
+    onConfusionInsert: refreshConfusion,
+    onQuestionsChange: refreshQuestions,
+    onAnswersChange: refreshQuestions,
+    onPollsChange: refreshPoll,
+    onPollVote: refreshPoll,
+    onPresenceSync: (studentCount) => {
+      document.getElementById('studentCount').textContent = studentCount;
+    },
+  });
+}
+
+init();
