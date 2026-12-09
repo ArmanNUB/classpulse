@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { verifySignedToken, hashSessionId } = require('../src/middleware/studentSession');
 const { containsProfanity, checkCooldown } = require('../src/middleware/moderation');
-const { buildOfflineTopics } = require('../src/services/aiLectureParser');
+const { buildOfflineTopics, isLikelyScannedPdf, DEFAULT_GEMINI_MODEL } = require('../src/services/aiLectureParser');
 const app = require('../src/app');
 
 test('HMAC session signing and verification', () => {
@@ -39,6 +39,21 @@ test('Offline PDF topic & micro-quiz fallback generator', () => {
   assert.ok(topics.length >= 2);
   assert.ok(topics[0].title.length > 0);
   assert.ok(Array.isArray(topics[0].micro_quiz.options));
+});
+
+test('Default Gemini model and scanned PDF detection', () => {
+  assert.equal(DEFAULT_GEMINI_MODEL, 'gemini-3.5-flash-lite');
+  assert.equal(isLikelyScannedPdf(['', '   ', '1'], 3), true);
+  assert.equal(
+    isLikelyScannedPdf(
+      [
+        'Lecture 4: Binary Trees, Nodes, Height, and Depth Definitions in Data Structures',
+        'Inorder, Preorder, and Postorder Tree Traversal Algorithms with Complexity O(n)',
+      ],
+      2
+    ),
+    false
+  );
 });
 
 test('Express health endpoint responds 200 OK', async () => {

@@ -6,7 +6,7 @@ ClassPulse gives every shy student in a 50–60 person lecture a silent, 3-secon
 - **Backend:** Node.js + Express.js (deployed on Vercel Functions with Fluid Compute)
 - **Frontend:** HTML5 + Tailwind CSS + Modular Vanilla JS (served via Vercel CDN)
 - **Database & Realtime:** Supabase PostgreSQL + Supabase Realtime WebSockets + Supabase Storage
-- **AI & Voice:** Google Gemini 2.5 Flash (with built-in offline PDF topic fallback) + Browser Web Speech API
+- **AI & Voice:** Google Gemini 3.5 Flash-Lite (`gemini-3.5-flash-lite`, hybrid `pdf-parse` + Native PDF Vision OCR + offline fallback) + Browser Web Speech API
 
 ---
 

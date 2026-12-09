@@ -42,6 +42,7 @@ router.post('/', requireTeacher, upload.single('pdf'), async (req, res) => {
     let pdfUrl = null;
     let totalSlides = 1;
     let usedAi = false;
+    let usedVisionOcr = false;
     let extractedTopics = [
       {
         order_index: 1,
@@ -75,6 +76,7 @@ router.post('/', requireTeacher, upload.single('pdf'), async (req, res) => {
       const parsed = await extractTopicsAndQuizzes(req.file.buffer, title);
       totalSlides = parsed.totalSlides;
       usedAi = parsed.usedAi;
+      usedVisionOcr = parsed.usedVisionOcr;
       if (parsed.topics.length > 0) {
         extractedTopics = parsed.topics;
       }
@@ -133,6 +135,7 @@ router.post('/', requireTeacher, upload.single('pdf'), async (req, res) => {
       lecture,
       topics: insertedTopics || [],
       usedAi,
+      usedVisionOcr,
     });
   } catch (err) {
     console.error('Create lecture error:', err);
