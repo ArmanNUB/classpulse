@@ -47,8 +47,10 @@
         <p class="text-slate-400 text-sm">Scan the QR code to join silently. Live polls, questions, and slides sync here automatically.</p>
       </div>
       <canvas id="pdfCanvas" class="hidden max-w-full max-h-[76vh] rounded-xl shadow-2xl bg-white"></canvas>
-      <div id="slideFooter" class="hidden mt-2 text-xs text-slate-400">
-        Slide <span id="slideNum">1</span> of <span id="totalSlides">1</span>
+      <div id="slideFooter" class="hidden mt-3 flex items-center gap-3 text-xs text-slate-300">
+        <button id="prevSlideBtn" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 font-semibold transition">◀ Prev</button>
+        <span class="px-2">Slide <strong id="slideNum">1</strong> of <span id="totalSlides">1</span></span>
+        <button id="nextSlideBtn" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold transition">Next ▶</button>
       </div>
     </section>
 

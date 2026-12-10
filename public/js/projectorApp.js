@@ -31,6 +31,36 @@ async function renderSlide(slideNum) {
   document.getElementById('totalSlides').textContent = pdfDoc.numPages;
 }
 
+async function changeSlide(delta) {
+  if (!lecture) return;
+  const maxSlides = pdfDoc ? pdfDoc.numPages : (lecture.total_slides || 1);
+  const next = Math.max(1, Math.min((lecture.current_slide || 1) + delta, maxSlides));
+  if (next === lecture.current_slide) return;
+
+  const matchedTopic = topics.find((t) => next >= t.start_slide && next <= t.end_slide);
+  const nextTopicId = matchedTopic ? matchedTopic.id : lecture.current_topic_id;
+
+  lecture.current_slide = next;
+  lecture.current_topic_id = nextTopicId;
+  updateHeaderState();
+  await renderSlide(next);
+
+  const token = localStorage.getItem('cp_teacher_token');
+  const headers = token
+    ? { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }
+    : { 'Content-Type': 'application/json' };
+
+  try {
+    await fetch(`/api/lectures/${lecture.id}/state`, {
+      method: 'PATCH',
+      headers,
+      body: JSON.stringify({ current_slide: next, current_topic_id: nextTopicId }),
+    });
+  } catch (err) {
+    console.warn('Slide state sync warning:', err);
+  }
+}
+
 function updateHeaderState() {
   if (!lecture) return;
   document.getElementById('lectureTitle').textContent = lecture.title;
@@ -143,6 +173,15 @@ function setupQrModal() {
   document.getElementById('closeQrBtn').addEventListener('click', () => modal.classList.add('hidden'));
 }
 
+function setupSlideControls() {
+  document.getElementById('prevSlideBtn')?.addEventListener('click', () => changeSlide(-1));
+  document.getElementById('nextSlideBtn')?.addEventListener('click', () => changeSlide(1));
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowLeft') changeSlide(-1);
+    if (e.key === 'ArrowRight') changeSlide(1);
+  });
+}
+
 async function init() {
   const res = await fetch(`/api/lectures/join/${encodeURIComponent(roomCode)}`);
   if (!res.ok) {
@@ -156,6 +195,7 @@ async function init() {
 
   updateHeaderState();
   setupQrModal();
+  setupSlideControls();
 
   if (lecture.pdf_url && window.pdfjsLib) {
     try {
