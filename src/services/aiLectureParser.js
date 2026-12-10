@@ -78,23 +78,46 @@ function buildOfflineTopics(pages, totalSlides, lectureTitle) {
 }
 
 /**
- * Normalizes AI-returned topic JSON into the database schema format.
+ * Normalizes AI-returned topic JSON into contiguous, non-overlapping slide ranges (1..totalSlides).
  */
 function normalizeTopics(parsedTopics, totalSlides) {
-  return parsedTopics.map((t, index) => ({
-    order_index: index + 1,
-    title: String(t.title || `Topic ${index + 1}`).slice(0, 120),
-    start_slide: Math.max(1, Math.min(Number(t.start_slide) || 1, totalSlides)),
-    end_slide: Math.max(1, Math.min(Number(t.end_slide) || totalSlides, totalSlides)),
-    micro_quiz:
-      t.micro_quiz && Array.isArray(t.micro_quiz.options) && t.micro_quiz.options.length >= 2
-        ? {
-            question: String(t.micro_quiz.question),
-            options: t.micro_quiz.options.slice(0, 4).map(String),
-            correct_index: Number.isInteger(t.micro_quiz.correct_index) ? t.micro_quiz.correct_index : 0,
-          }
-        : null,
-  }));
+  const safeTotal = Math.max(1, Number(totalSlides) || 1);
+  const sorted = [...parsedTopics].sort(
+    (a, b) => (Number(a.start_slide) || 1) - (Number(b.start_slide) || 1)
+  );
+
+  // Cap topic count to totalSlides so each topic has at least 1 slide when possible
+  const usable = sorted.slice(0, safeTotal);
+  const count = usable.length;
+
+  return usable.map((t, index) => {
+    const isFirst = index === 0;
+    const isLast = index === count - 1;
+    const prevEnd = index > 0 ? Number(usable[index - 1]._normEnd) : 0;
+
+    let start = isFirst ? 1 : Math.min(safeTotal, prevEnd + 1);
+    let rawEnd = Number(t.end_slide) || Math.ceil(((index + 1) * safeTotal) / count);
+    let end = isLast
+      ? safeTotal
+      : Math.max(start, Math.min(rawEnd, safeTotal - (count - 1 - index)));
+
+    t._normEnd = end;
+
+    return {
+      order_index: index + 1,
+      title: String(t.title || `Topic ${index + 1}`).slice(0, 120),
+      start_slide: start,
+      end_slide: end,
+      micro_quiz:
+        t.micro_quiz && Array.isArray(t.micro_quiz.options) && t.micro_quiz.options.length >= 2
+          ? {
+              question: String(t.micro_quiz.question),
+              options: t.micro_quiz.options.slice(0, 4).map(String),
+              correct_index: Number.isInteger(t.micro_quiz.correct_index) ? t.micro_quiz.correct_index : 0,
+            }
+          : null,
+    };
+  });
 }
 
 /**
@@ -132,8 +155,8 @@ async function extractTopicsAndQuizzes(pdfBuffer, lectureTitle) {
   const useVisionOcr = pdfParseFailed || isLikelyScannedPdf(pages, totalSlides);
 
   try {
-    const schemaInstruction = `You are a university teaching assistant. Given this lecture titled "${lectureTitle}" (${totalSlides} total slides), group the slides into 3 to 7 clear sequential topics.
-For EACH topic, also generate 1 short, conceptual multiple-choice micro-quiz question with 4 options and the 0-based correct_index.
+    const schemaInstruction = `You are a university teaching assistant. Given this lecture titled "${lectureTitle}" (${totalSlides} total slides), group the slides into sequential lessons/topics (typically 3-5 slides per topic, covering ALL slides from 1 to ${totalSlides} contiguously with no gaps).
+For EACH topic, generate 1 conceptual multiple-choice micro-quiz question specifically testing the material on those slides (start_slide to end_slide), with 4 options and the 0-based correct_index.
 Return ONLY valid JSON matching this exact array schema:
 [
   {

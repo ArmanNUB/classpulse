@@ -1,5 +1,11 @@
 import { subscribeToLecture } from './realtime.js';
 import { startVoiceDictation, isSpeechSupported } from './speech.js';
+import {
+  findTopicForSlide,
+  sortQuestionsByCurrentTopic,
+  isQuestionInCurrentTopic,
+  formatTopicAndSlideBadge,
+} from './topicHelpers.js';
 
 const token = localStorage.getItem('cp_teacher_token');
 
@@ -44,6 +50,7 @@ async function updateLectureState(updates) {
     const data = await res.json();
     lecture = data.lecture;
     syncUI();
+    await refreshQuestions();
   }
 }
 
@@ -69,7 +76,12 @@ async function refreshActivePoll() {
 async function refreshQuestions() {
   const res = await fetch(`/api/questions/${lecture.id}`);
   const data = await res.json();
-  const list = data.questions || [];
+  const list = sortQuestionsByCurrentTopic(
+    data.questions || [],
+    topics,
+    lecture?.current_topic_id,
+    lecture?.current_slide
+  );
   const container = document.getElementById('questionsList');
 
   if (list.length === 0) {
@@ -77,7 +89,16 @@ async function refreshQuestions() {
     return;
   }
 
+  let renderedOlderHeader = false;
   container.innerHTML = list.map((q) => {
+    const inCurrent = isQuestionInCurrentTopic(q, topics, lecture?.current_topic_id, lecture?.current_slide);
+    let divider = '';
+    if (!inCurrent && !renderedOlderHeader && topics.length > 1) {
+      renderedOlderHeader = true;
+      divider = '<div class="text-[11px] uppercase tracking-wider text-slate-500 pt-2">Earlier Topics</div>';
+    }
+    const topicSlideBadge = formatTopicAndSlideBadge(q, topics);
+
     const answersHtml = (q.answers || []).map((a) => `
       <div class="p-2.5 rounded-xl bg-slate-950 border border-slate-800 text-xs flex items-center justify-between gap-2">
         <div>
@@ -92,11 +113,11 @@ async function refreshQuestions() {
       </div>
     `).join('');
 
-    return `
-      <article class="p-4 rounded-2xl bg-slate-900 border border-slate-800 space-y-3">
+    return `${divider}
+      <article class="p-4 rounded-2xl bg-slate-900 border ${inCurrent ? 'border-indigo-500/40' : 'border-slate-800 opacity-75'} space-y-3">
         <div class="flex items-start justify-between gap-3">
           <div>
-            <span class="text-[11px] text-slate-400">Slide ${q.slide_number || 1} • ${q.status.toUpperCase()}</span>
+            <span class="text-[11px] text-indigo-300/90 font-medium">${topicSlideBadge} • ${q.status.toUpperCase()}</span>
             <p class="text-sm font-medium mt-0.5">${q.content}</p>
             ${q.image_url ? `<img src="${q.image_url}" class="mt-2 rounded-xl max-h-40 border border-slate-800" />` : ''}
           </div>
@@ -226,13 +247,13 @@ async function refreshQuestions() {
 function setupControls() {
   document.getElementById('prevSlideBtn').addEventListener('click', () => {
     const next = Math.max(1, (lecture.current_slide || 1) - 1);
-    const matchedTopic = topics.find((t) => next >= t.start_slide && next <= t.end_slide);
+    const matchedTopic = findTopicForSlide(topics, next);
     updateLectureState({ current_slide: next, current_topic_id: matchedTopic?.id || lecture.current_topic_id });
   });
 
   document.getElementById('nextSlideBtn').addEventListener('click', () => {
     const next = Math.min(lecture.total_slides || 999, (lecture.current_slide || 1) + 1);
-    const matchedTopic = topics.find((t) => next >= t.start_slide && next <= t.end_slide);
+    const matchedTopic = findTopicForSlide(topics, next);
     updateLectureState({ current_slide: next, current_topic_id: matchedTopic?.id || lecture.current_topic_id });
   });
 
@@ -330,6 +351,11 @@ async function init() {
   await Promise.all([refreshConfusion(), refreshQuestions(), refreshActivePoll()]);
 
   await subscribeToLecture(lecture.id, 'teacher', {
+    onLectureUpdate: (updated) => {
+      lecture = { ...lecture, ...updated };
+      syncUI();
+      refreshQuestions();
+    },
     onConfusionInsert: refreshConfusion,
     onQuestionsChange: refreshQuestions,
     onAnswersChange: refreshQuestions,

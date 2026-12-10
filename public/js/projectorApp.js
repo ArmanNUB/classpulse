@@ -1,4 +1,10 @@
 import { subscribeToLecture } from './realtime.js';
+import {
+  findTopicForSlide,
+  sortQuestionsByCurrentTopic,
+  isQuestionInCurrentTopic,
+  formatTopicAndSlideBadge,
+} from './topicHelpers.js';
 
 const params = new URLSearchParams(window.location.search);
 const roomCode = params.get('code');
@@ -37,12 +43,13 @@ async function changeSlide(delta) {
   const next = Math.max(1, Math.min((lecture.current_slide || 1) + delta, maxSlides));
   if (next === lecture.current_slide) return;
 
-  const matchedTopic = topics.find((t) => next >= t.start_slide && next <= t.end_slide);
+  const matchedTopic = findTopicForSlide(topics, next);
   const nextTopicId = matchedTopic ? matchedTopic.id : lecture.current_topic_id;
 
   lecture.current_slide = next;
   lecture.current_topic_id = nextTopicId;
   updateHeaderState();
+  renderQuestions();
   await renderSlide(next);
 
   const token = localStorage.getItem('cp_teacher_token');
@@ -61,16 +68,37 @@ async function changeSlide(delta) {
   }
 }
 
+let cachedQuestions = [];
+let hasActivePoll = false;
+
+function updateTopicQuizPreview() {
+  const preview = document.getElementById('topicQuizPreview');
+  if (!preview) return;
+  const currentTopic = topics.find((t) => t.id === lecture?.current_topic_id) || findTopicForSlide(topics, lecture?.current_slide || 1);
+  if (hasActivePoll || !currentTopic?.micro_quiz) {
+    preview.classList.add('hidden');
+    return;
+  }
+  preview.classList.remove('hidden');
+  document.getElementById('topicQuizBadge').textContent =
+    `⚡ Topic ${currentTopic.order_index} Quiz (Slides ${currentTopic.start_slide}–${currentTopic.end_slide})`;
+  document.getElementById('topicQuizQuestion').textContent = currentTopic.micro_quiz.question;
+}
+
 function updateHeaderState() {
   if (!lecture) return;
   document.getElementById('lectureTitle').textContent = lecture.title;
   document.getElementById('roomCodeBadge').textContent = lecture.room_code;
   document.getElementById('qrRoomCode').textContent = lecture.room_code;
 
-  const currentTopic = topics.find((t) => t.id === lecture.current_topic_id);
-  document.getElementById('topicLabel').textContent = currentTopic
-    ? `Topic ${currentTopic.order_index}: ${currentTopic.title}`
-    : `Slide ${lecture.current_slide || 1}`;
+  const currentTopic = topics.find((t) => t.id === lecture.current_topic_id) || findTopicForSlide(topics, lecture.current_slide || 1);
+  if (currentTopic) {
+    document.getElementById('topicLabel').textContent =
+      `Topic ${currentTopic.order_index}/${topics.length}: ${currentTopic.title} (Slides ${currentTopic.start_slide}–${currentTopic.end_slide})`;
+  } else {
+    document.getElementById('topicLabel').textContent = `Slide ${lecture.current_slide || 1}`;
+  }
+  updateTopicQuizPreview();
 }
 
 async function refreshConfusion() {
@@ -88,23 +116,41 @@ async function refreshConfusion() {
   }
 }
 
-async function refreshQuestions() {
-  const res = await fetch(`/api/questions/${lecture.id}`);
-  const data = await res.json();
-  const list = (data.questions || []).slice(0, 5);
+function renderQuestions() {
   const container = document.getElementById('topQuestions');
+  const sorted = sortQuestionsByCurrentTopic(
+    cachedQuestions,
+    topics,
+    lecture?.current_topic_id,
+    lecture?.current_slide
+  ).slice(0, 8);
 
-  if (list.length === 0) {
+  if (sorted.length === 0) {
     container.innerHTML = '<p class="text-sm text-slate-500">No questions asked yet.</p>';
     return;
   }
 
-  container.innerHTML = list.map((q) => {
+  let renderedOlderHeader = false;
+  container.innerHTML = sorted.map((q) => {
+    const inCurrent = isQuestionInCurrentTopic(q, topics, lecture?.current_topic_id, lecture?.current_slide);
+    let divider = '';
+    if (!inCurrent && !renderedOlderHeader && topics.length > 1) {
+      renderedOlderHeader = true;
+      divider = '<div class="text-[11px] uppercase tracking-wider text-slate-500 pt-2 border-t border-slate-800">Earlier Topics</div>';
+    }
+
     const isSpotlight = lecture.spotlight_question_id === q.id;
-    const borderClass = isSpotlight ? 'border-amber-400 bg-amber-500/10' : 'border-slate-800 bg-slate-950';
+    const borderClass = isSpotlight
+      ? 'border-amber-400 bg-amber-500/10'
+      : inCurrent
+        ? 'border-indigo-500/40 bg-slate-950'
+        : 'border-slate-800/70 bg-slate-950/60 opacity-65';
     const verifiedAns = (q.answers || []).find((a) => a.is_verified);
-    return `
+    const badge = formatTopicAndSlideBadge(q, topics);
+
+    return `${divider}
       <div class="p-3.5 rounded-xl border ${borderClass}">
+        <div class="text-[11px] text-indigo-300/90 font-medium mb-1">${badge}</div>
         <div class="flex items-start justify-between gap-3">
           <p class="text-sm font-medium text-slate-100">${q.content}</p>
           <span class="shrink-0 px-2 py-0.5 rounded-lg bg-indigo-500/20 text-indigo-300 text-xs font-bold">▲ ${q.upvote_count}</span>
@@ -115,15 +161,26 @@ async function refreshQuestions() {
   }).join('');
 }
 
+async function refreshQuestions() {
+  const res = await fetch(`/api/questions/${lecture.id}`);
+  const data = await res.json();
+  cachedQuestions = data.questions || [];
+  renderQuestions();
+}
+
 async function refreshPoll() {
   const res = await fetch(`/api/polls/${lecture.id}/active`);
   const data = await res.json();
   const card = document.getElementById('pollCard');
   if (!data.poll) {
+    hasActivePoll = false;
     card.classList.add('hidden');
+    updateTopicQuizPreview();
     return;
   }
 
+  hasActivePoll = true;
+  updateTopicQuizPreview();
   const poll = data.poll;
   card.classList.remove('hidden');
   document.getElementById('pollTypeLabel').textContent =
@@ -179,6 +236,27 @@ function setupSlideControls() {
   window.addEventListener('keydown', (e) => {
     if (e.key === 'ArrowLeft') changeSlide(-1);
     if (e.key === 'ArrowRight') changeSlide(1);
+  });
+
+  document.getElementById('launchTopicQuizBtn')?.addEventListener('click', async () => {
+    const currentTopic = topics.find((t) => t.id === lecture?.current_topic_id) || findTopicForSlide(topics, lecture?.current_slide || 1);
+    if (!currentTopic?.micro_quiz) return;
+    const token = localStorage.getItem('cp_teacher_token');
+    const headers = token
+      ? { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }
+      : { 'Content-Type': 'application/json' };
+    await fetch(`/api/polls/${lecture.id}`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        poll_type: 'ai_quiz',
+        question: `${currentTopic.micro_quiz.question} (Slides ${currentTopic.start_slide}–${currentTopic.end_slide})`,
+        options: currentTopic.micro_quiz.options,
+        correct_index: currentTopic.micro_quiz.correct_index,
+        duration_seconds: 25,
+      }),
+    });
+    await refreshPoll();
   });
 }
 

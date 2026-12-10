@@ -1,4 +1,10 @@
 import { subscribeToLecture } from './realtime.js';
+import {
+  findTopicForSlide,
+  sortQuestionsByCurrentTopic,
+  isQuestionInCurrentTopic,
+  formatTopicAndSlideBadge,
+} from './topicHelpers.js';
 
 const params = new URLSearchParams(window.location.search);
 const roomCode = params.get('code');
@@ -13,9 +19,9 @@ let cooldownTimer = null;
 
 function updateHeader() {
   document.getElementById('lectureTitle').textContent = lecture.title;
-  const topic = topics.find((t) => t.id === lecture.current_topic_id);
+  const topic = topics.find((t) => t.id === lecture.current_topic_id) || findTopicForSlide(topics, lecture.current_slide || 1);
   document.getElementById('currentTopic').textContent = topic
-    ? `Topic ${topic.order_index}: ${topic.title} (Slide ${lecture.current_slide || 1})`
+    ? `Topic ${topic.order_index}/${topics.length}: ${topic.title} (Slide ${lecture.current_slide || 1})`
     : `Slide ${lecture.current_slide || 1}`;
 
   if (lecture.status === 'ended') {
@@ -34,7 +40,22 @@ function renderQuestions() {
     return;
   }
 
-  feed.innerHTML = allQuestions.map((q) => {
+  const sorted = sortQuestionsByCurrentTopic(
+    allQuestions,
+    topics,
+    lecture?.current_topic_id,
+    lecture?.current_slide
+  );
+  let renderedOlderHeader = false;
+
+  feed.innerHTML = sorted.map((q) => {
+    const inCurrent = isQuestionInCurrentTopic(q, topics, lecture?.current_topic_id, lecture?.current_slide);
+    let divider = '';
+    if (!inCurrent && !renderedOlderHeader && topics.length > 1) {
+      renderedOlderHeader = true;
+      divider = '<div class="text-[11px] uppercase tracking-wider text-slate-500 pt-2">Earlier Topics</div>';
+    }
+
     const upvoteClass = q.has_upvoted
       ? 'bg-indigo-600 text-white border-indigo-500'
       : 'bg-slate-950 text-slate-300 border-slate-700 hover:border-indigo-500';
@@ -45,6 +66,8 @@ function renderQuestions() {
         ? '<span class="text-[11px] px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300">✅ Answered</span>'
         : '';
 
+    const topicSlideBadge = formatTopicAndSlideBadge(q, topics);
+
     const answersHtml = (q.answers || []).map((a) => `
       <div class="mt-2 p-2.5 rounded-xl text-xs ${a.is_verified ? 'bg-emerald-500/10 border border-emerald-500/30 text-emerald-200' : 'bg-slate-950 border border-slate-800 text-slate-300'}">
         <span class="font-semibold">${a.author_type.startsWith('teacher') ? '👨‍🏫 Teacher' : '🎓 Classmate'}${a.is_verified ? ' • Verified ✅' : ''}:</span>
@@ -52,12 +75,12 @@ function renderQuestions() {
       </div>
     `).join('');
 
-    return `
-      <article class="p-4 rounded-2xl bg-slate-900 border border-slate-800 space-y-2.5">
+    return `${divider}
+      <article class="p-4 rounded-2xl bg-slate-900 border ${inCurrent ? 'border-indigo-500/40' : 'border-slate-800 opacity-75'} space-y-2.5">
         <div class="flex items-start justify-between gap-3">
           <div class="space-y-1 flex-1">
             <div class="flex items-center gap-2 flex-wrap">
-              <span class="text-[11px] text-slate-400">Slide ${q.slide_number || 1}</span>
+              <span class="text-[11px] text-indigo-300/90 font-medium">${topicSlideBadge}</span>
               ${statusBadge}
             </div>
             <p class="text-sm font-medium text-slate-100">${q.content}</p>
@@ -307,6 +330,7 @@ async function init() {
     onLectureUpdate: (updated) => {
       lecture = { ...lecture, ...updated };
       updateHeader();
+      renderQuestions();
     },
     onQuestionsChange: loadQuestions,
     onAnswersChange: loadQuestions,

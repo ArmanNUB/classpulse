@@ -54,8 +54,19 @@
       </div>
     </section>
 
-    <!-- Right 4 cols: Live Poll / Spotlight Q&A / Top Questions -->
+    <!-- Right 4 cols: Live Poll / Topic Quiz Preview / Top Questions -->
     <aside class="lg:col-span-4 flex flex-col gap-4">
+      <!-- Topic AI Quiz Preview (shown when no poll is active) -->
+      <div id="topicQuizPreview" class="hidden bg-slate-900 border border-indigo-500/30 rounded-2xl p-4 space-y-2">
+        <div class="flex items-center justify-between gap-2">
+          <span id="topicQuizBadge" class="text-[11px] font-semibold text-indigo-300 uppercase tracking-wider">⚡ Topic Quiz Ready</span>
+          <button id="launchTopicQuizBtn" class="px-3 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold transition">
+            Launch Quiz
+          </button>
+        </div>
+        <p id="topicQuizQuestion" class="text-xs text-slate-300 line-clamp-2"></p>
+      </div>
+
       <!-- Active Poll Card -->
       <div id="pollCard" class="hidden bg-indigo-950/50 border border-indigo-500/40 rounded-2xl p-5">
         <div class="flex items-center justify-between text-xs text-indigo-300 font-semibold uppercase tracking-wider mb-2">
