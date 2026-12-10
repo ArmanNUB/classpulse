@@ -6,7 +6,7 @@
   <title>Projector View — ClassPulse</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.4/build/qrcode.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
   <link rel="stylesheet" href="/css/styles.css" />
 </head>
@@ -84,7 +84,7 @@
       <h2 class="text-2xl font-extrabold">Scan to Join ClassPulse</h2>
       <p class="text-slate-500 text-sm mt-1">No signup • No password • 100% Anonymous Q&amp;A</p>
       <div class="my-6 flex justify-center">
-        <canvas id="qrCanvas" class="rounded-xl border border-slate-200 p-2"></canvas>
+        <div id="qrCanvas" class="rounded-xl border border-slate-200 p-2 inline-block bg-white"></div>
       </div>
       <div class="bg-slate-100 rounded-2xl py-3 px-4">
         <div class="text-xs text-slate-500 uppercase font-semibold">Or enter room code</div>

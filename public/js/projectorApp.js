@@ -122,7 +122,22 @@ async function refreshPoll() {
 function setupQrModal() {
   const modal = document.getElementById('qrModal');
   const joinUrl = `${window.location.origin}/student.html?code=${lecture.room_code}`;
-  window.QRCode.toCanvas(document.getElementById('qrCanvas'), joinUrl, { width: 240, margin: 1 });
+  const qrContainer = document.getElementById('qrCanvas');
+
+  try {
+    qrContainer.innerHTML = '';
+    if (window.QRCode) {
+      new window.QRCode(qrContainer, {
+        text: joinUrl,
+        width: 240,
+        height: 240,
+        colorDark: '#0f172a',
+        colorLight: '#ffffff',
+      });
+    }
+  } catch (err) {
+    console.warn('QR render warning:', err);
+  }
 
   document.getElementById('toggleQrBtn').addEventListener('click', () => modal.classList.remove('hidden'));
   document.getElementById('closeQrBtn').addEventListener('click', () => modal.classList.add('hidden'));
